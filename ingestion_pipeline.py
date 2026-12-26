@@ -29,8 +29,8 @@ def load_docs(path="documents"):
 def chunk_docs(docs, size=800, overlap=120):
     print("Chunking documents...")
     splitter = RecursiveCharacterTextSplitter(
-        chunk_size=800,
-        chunk_overlap=150,
+        chunk_size=size,
+        chunk_overlap=overlap,
         add_start_index=True,
     )
     chunks = splitter.split_documents(docs)
