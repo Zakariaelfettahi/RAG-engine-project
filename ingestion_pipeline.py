@@ -3,7 +3,7 @@ import os
 from dotenv import load_dotenv
 from langchain_chroma import Chroma
 from langchain_community.document_loaders import DirectoryLoader, TextLoader
-from langchain_openai import OpenAIEmbeddings
+from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 
@@ -39,12 +39,31 @@ def chunk_docs(docs, size=800, overlap=120):
     return chunks
 
 
+def store_embed(chunks, directory="chroma_db"):
+    print("Creating and Storing embeddings.")
+
+    embedding_model = HuggingFaceEmbeddings(model_name="BAAI/bge-small-en-v1.5")
+
+    vectorstore = Chroma.from_documents(
+        documents=chunks,
+        embedding=embedding_model,
+        persist_directory=directory,
+        collection_metadata={"hnsw:space": "cosine"},
+    )
+
+    print("Embeddings saved.")
+    return vectorstore
+
+
 def main():
     # Load Documents
     docs = load_docs(path="documents")
 
     # Chunk Documents
     chunks = chunk_docs(docs)
+
+    # Create and Store vector
+    store_embed(chunks)
 
 
 if __name__ == "__main__":
