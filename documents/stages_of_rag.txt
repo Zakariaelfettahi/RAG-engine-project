@@ -1,0 +1,59 @@
+Stages of Retrieval-Augmented Generation (RAG)
+
+A Retrieval-Augmented Generation (RAG) pipeline combines information retrieval with large language model (LLM) generation so that answers are grounded in external, domain-specific, or up-to-date documents. In practice, a RAG system is organized into two main phases: an offline indexing (or ingestion) phase that prepares documents for search, and an online query (or inference) phase that retrieves relevant information and generates a response.
+
+Phase 1: Offline Ingestion and Indexing
+
+1. Document Loading and Data Collection
+The first stage gathers raw source data from files, databases, APIs, web pages, or internal knowledge bases. Source formats may be unstructured (such as plain text files, PDFs, Word documents, and transcripts), semi-structured (such as HTML, Markdown, JSON, and CSV), or structured (such as relational tables and knowledge graphs). Document loaders read these sources and convert them into standardized document objects containing both the extracted text and associated metadata, such as file name, source path, creation date, author, or section title.
+
+2. Data Cleaning and Preprocessing
+Raw documents often contain noise that reduces retrieval quality, including headers, footers, page numbers, boilerplate navigation text, broken encoding, duplicate entries, or excessive whitespace. Preprocessing normalizes the text, removes irrelevant artifacts, and preserves useful structural cues (like headings, lists, and tables). Preserving clean metadata at this stage makes it possible to filter search results later and cite accurate sources in the final answer.
+
+3. Text Chunking (Splitting)
+Large documents rarely fit cleanly into a single embedding vector or an LLM prompt, and embedding an entire multi-page file blurs together unrelated topics. Chunking divides each document into smaller, searchable passages called chunks. Common strategies include:
+- Fixed-length chunking: splits text into segments of a set character or token count. It is fast and simple, though it can cut sentences or ideas in half.
+- Recursive character chunking: splits text along a hierarchy of separators—such as double newlines (paragraphs), single newlines, spaces, and finally individual characters—to keep natural units together while respecting a maximum chunk size.
+- Document-aware or structural chunking: splits along logical boundaries such as headings, code blocks, Markdown sections, or table boundaries.
+- Semantic chunking: groups consecutive sentences based on semantic similarity between their embeddings and starts a new chunk when the topic shifts.
+
+Chunking involves a trade-off between precision and context. Small chunks isolate specific facts well, which improves retrieval precision, but may miss surrounding explanation. Large chunks preserve more context, but can introduce irrelevant noise and consume more of the LLM context window. Most pipelines add a chunk overlap (for example, 10 to 20 percent of the chunk size) so that concepts spanning a boundary remain intact in at least one chunk.
+
+4. Embedding Generation
+Each text chunk is passed through an embedding model (such as OpenAI embedding models, Sentence-BERT, BGE, or E5) that maps the text into a fixed-length vector of floating-point numbers. These dense vectors capture semantic meaning: chunks expressing similar ideas are placed close together in the vector space, even if they use different exact wording. The choice of embedding model affects retrieval accuracy, language support, vector dimensionality, latency, and cost.
+
+5. Vector Database Storage and Indexing
+The generated embeddings, along with their original text chunks and metadata, are stored in a vector database or vector store (such as Chroma, FAISS, Pinecone, Weaviate, Qdrant, or pgvector). Because comparing a query vector against millions of stored vectors one by one can be slow, vector databases build approximate nearest neighbor (ANN) indexes—such as HNSW (Hierarchical Navigable Small World) or IVF (Inverted File Index)—to make similarity search fast. Common similarity metrics include cosine similarity, dot product, and Euclidean (L2) distance.
+
+Phase 2: Online Retrieval and Generation
+
+6. Query Processing and Query Transformation
+When a user submits a question, the system may pass it directly to the retriever or first transform it to improve search recall. Common query transformation techniques include query rewriting (resolving pronouns in multi-turn chat or clarifying ambiguous terms), query expansion (generating alternative phrasings or sub-questions for complex prompts), and HyDE (Hypothetical Document Embeddings, where an LLM drafts a short hypothetical answer that is embedded to better match the style of stored documents).
+
+7. Query Embedding
+The processed user query is converted into a vector using the exact same embedding model that was used during ingestion. Using the same model ensures that the query and the stored document chunks live in the same vector space so their similarity scores are meaningful.
+
+8. Retrieval
+The retriever searches the index for the top-k chunks most relevant to the query. Retrieval approaches include:
+- Dense vector (semantic) search: finds chunks whose embeddings are closest to the query embedding. It excels at capturing meaning, synonyms, and paraphrases.
+- Sparse (lexical or keyword) search: uses algorithms such as BM25 or TF-IDF to match exact terms, acronyms, product codes, and rare names that dense embeddings sometimes overlook.
+- Hybrid search: combines dense vector search and sparse keyword search, merging results with methods such as Reciprocal Rank Fusion (RRF) or weighted scoring.
+- Metadata filtering: narrows the candidate pool using attributes like document type, date range, author, or access permissions before or during similarity search.
+
+9. Reranking and Context Selection
+Initial retrieval prioritizes speed and recall, so the top-k results may still include partially relevant or redundant chunks. A reranking stage passes the query and candidate chunks together through a more accurate cross-encoder reranker (or an LLM-based scorer) to reorder the chunks by true relevance. After reranking, the pipeline may remove duplicate passages, trim low-scoring results below a relevance threshold, compress lengthy chunks, and order the selected context carefully—since LLMs often pay less attention to information placed in the middle of a very long prompt.
+
+10. Prompt Augmentation (Context Injection)
+The selected chunks are formatted and inserted into a prompt template alongside the system instructions and the user's original query. A typical RAG prompt instructs the LLM to answer using the provided context, cite source documents or chunk identifiers, and explicitly state when the context does not contain enough information to answer reliably. This stage is also responsible for staying within the LLM's context window budget.
+
+11. Response Generation
+The augmented prompt is sent to the LLM, which synthesizes a coherent, natural-language answer grounded in the retrieved passages. Depending on the application, the system may stream the answer to the user, format it as structured JSON, or attach inline citations pointing back to the original document metadata so users can verify the claims.
+
+Cross-Cutting Stage: Evaluation and Iteration
+
+12. Evaluation and Monitoring
+Because errors can enter at any stage of the pipeline, RAG systems are evaluated separately on retrieval and generation:
+- Retrieval metrics: Recall@k, Precision@k, Hit Rate, Mean Reciprocal Rank (MRR), and Normalized Discounted Cumulative Gain (NDCG) measure whether the right chunks are retrieved and ranked highly.
+- Generation metrics: Faithfulness (whether every claim in the answer is supported by the retrieved context), Answer Relevance (whether the answer addresses the user's question), and Context Precision/Recall measure end-to-end quality.
+
+In production, teams also track latency, token cost, empty-retrieval rates, and user feedback to iteratively tune chunk sizes, overlap, embedding models, retrieval strategies, rerankers, and prompt templates.
